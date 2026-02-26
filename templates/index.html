@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Chat</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="../static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+
+<!-- Background Video -->
+<video autoplay muted loop playsinline class="bg-video">
+    <source src="../static/bgvideo.mp4" type="video/mp4">
+</video>
+
+
+
+
+<!-- CENTER GREETING -->
+<div class="greeting-container" id="greeting">
+    <span id="greetingText"></span><span class="cursor"></span>
+</div>
+<!-- INITIAL INPUT (VISIBLE ON LOAD) -->
+<div class="initial-input" id="initialInput">
+    <input id="initialMsg" placeholder="Ask anything..." />
+    <button onclick="startChat()">➤</button>
+</div>
+
+
+
+<!-- Dark overlay -->
+<div class="bg-overlay"></div>
+
+
+
+<!-- Chat Card -->
+<div class="chat-container hidden" id="chatContainer">
+   
+
+    <div id="chat-box"></div>
+
+    <div class="input-box">
+        <input id="msg" placeholder="Ask anything..." />
+        <button onclick="send()">➤</button>
+    </div>
+</div>
+
+
+<script>
+let isStreaming = false;
+
+/* ---------- GREETING TYPEWRITER ---------- */
+const greetingMsg = "Welcome to Atharva Engine 👋 Ask me anything.";
+const greetingText = document.getElementById("greetingText");
+
+let i = 0;
+function typeGreeting() {
+    if (i < greetingMsg.length) {
+        greetingText.textContent += greetingMsg.charAt(i);
+        i++;
+        setTimeout(typeGreeting, 45);
+    }
+}
+window.onload = typeGreeting;
+
+/* ---------- START CHAT (FIRST MESSAGE) ---------- */
+function startChat() {
+    const firstMsg = document.getElementById("initialMsg").value.trim();
+    if (!firstMsg) return;
+
+    document.getElementById("greeting")?.remove();
+    document.getElementById("initialInput")?.remove();
+
+    const chat = document.getElementById("chatContainer");
+    chat.classList.remove("hidden");
+
+    addMessage("user", firstMsg);
+    fetchAIResponse(firstMsg);
+}
+
+/* ---------- SEND (NORMAL CHAT) ---------- */
+function send() {
+    if (isStreaming) return;
+
+    const input = document.getElementById("msg");
+    const message = input.value.trim();   // ✅ message defined ONCE
+
+    if (!message) return;
+
+    addMessage("user", message);
+    input.value = "";
+
+    fetchAIResponse(message);              // ✅ single responsibility
+}
+
+/* ---------- AI STREAMING ---------- */
+async function fetchAIResponse(message) {
+    if (isStreaming) return;
+    isStreaming = true;
+
+    const chatBox = document.getElementById("chat-box");
+
+    const aiElem = document.createElement("div");
+    aiElem.className = "ai-msg";
+    aiElem.innerHTML = "<div class='ai-content'></div>";
+    chatBox.appendChild(aiElem);
+
+    const contentDiv = aiElem.querySelector(".ai-content");
+    let fullText = "";
+
+    try {
+        const response = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split("\n");
+
+            for (const line of lines) {
+                if (!line.trim()) continue;
+                let data;
+                try { data = JSON.parse(line); } catch { continue; }
+
+                if (data.response) {
+                    fullText += data.response;
+                    contentDiv.innerHTML = marked.parse(fullText);
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+            }
+        }
+
+        reader.releaseLock();
+    } catch (err) {
+        contentDiv.innerHTML = "<i>⚠️ Error generating response</i>";
+        console.error(err);
+    } finally {
+        isStreaming = false;
+    }
+}
+
+/* ---------- MESSAGE RENDER ---------- */
+function addMessage(type, text) {
+    const box = document.getElementById("chat-box");
+    const msg = document.createElement("div");
+    msg.className = type === "user" ? "user-msg" : "ai-msg";
+    msg.innerHTML = type === "user"
+        ? text
+        : `<div class="ai-content">${text}</div>`;
+    box.appendChild(msg);
+    box.scrollTop = box.scrollHeight;
+}
+</script>
+
+</script>
+
+</body>
+</html>
